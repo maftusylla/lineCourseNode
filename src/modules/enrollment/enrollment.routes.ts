@@ -2,11 +2,9 @@
 import { Router } from 'express'
 import { EnrollmentController } from './enrollment.controller.js'
 import { enrollmentCourseIdSchema, enrollLearnerBodySchema, updateLessonProgressParamsSchema, updateLessonProgressBodySchema} from './enrollment.schema.js'
-import {authenticate,authorize,requireVerifiedEmail} from '../../middlewares/authenticate.js'
+import {authenticate,authorize} from '../../middlewares/authenticate.js'
 import { validateParams,validateBody } from '../../middlewares/validate.js'
 import { asyncHandler } from '../../shared/async-handler.js'
-import { verifyEmailSchema } from '../auth/auth.schema.js'
-
 const router = Router()
 
 router.post(
