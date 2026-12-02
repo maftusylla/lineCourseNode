@@ -7,7 +7,11 @@ import { Module } from '../modules/modules/modules.model.js'
 import { Lesson } from '../modules/lessons/lessons.model.js'
 import { Enrollment } from '../modules/enrollment/enrollment.model.js'
 import { LessonProgress } from '../modules/enrollment/lesson-progress.model.js'
+import { LiveSession } from '../modules/live/live-session.model.js'
+import { LivePresence } from '../modules/live/live-presence.model.js'
+import { LiveGuest } from '../modules/live/live-guest.model.js'
 import { sequelize } from './sequelize.js'
+
 
 let initialized = false
 
@@ -20,6 +24,9 @@ export function initializeModels(): void {
   Lesson.initModel(sequelize)
   Enrollment.initModel(sequelize)
   LessonProgress.initModel(sequelize)
+  LiveSession.initModel(sequelize)
+  LiveGuest.initModel(sequelize)
+  LivePresence.initModel(sequelize)
   RefreshToken.initModel(sequelize)
   OneTimeToken.initModel(sequelize)
   AuthAuditEvent.initModel(sequelize)
@@ -120,10 +127,88 @@ LessonProgress.belongsTo(Lesson, {
   foreignKey: 'lessonId',
   as: 'lesson',
 })
+// Associations Live
+User.hasMany(LiveSession, {
+  foreignKey: 'teacherId',
+  as: 'liveSessions',
+  onDelete: 'RESTRICT',
+})
+
+LiveSession.belongsTo(User, {
+  foreignKey: 'teacherId',
+  as: 'teacher',
+})
+
+Course.hasMany(LiveSession, {
+  foreignKey: 'courseId',
+  as: 'liveSessions',
+  onDelete: 'RESTRICT',
+})
+
+LiveSession.belongsTo(Course, {
+  foreignKey: 'courseId',
+  as: 'course',
+})
+
+LiveSession.hasMany(LiveGuest, {
+  foreignKey: 'liveSessionId',
+  as: 'guests',
+  onDelete: 'CASCADE',
+})
+
+LiveGuest.belongsTo(LiveSession, {
+  foreignKey: 'liveSessionId',
+  as: 'liveSession',
+})
+LiveSession.hasMany(LivePresence, {
+  foreignKey: 'liveSessionId',
+  as: 'presences',
+  onDelete: 'CASCADE',
+})
+
+LivePresence.belongsTo(LiveSession, {
+  foreignKey: 'liveSessionId',
+  as: 'liveSession',
+})
+
+User.hasMany(LivePresence, {
+  foreignKey: 'userId',
+  as: 'livePresences',
+  onDelete: 'SET NULL',
+})
+
+LivePresence.belongsTo(User, {
+  foreignKey: 'userId',
+  as: 'user',
+})
+
+LiveGuest.hasMany(LivePresence, {
+  foreignKey: 'liveGuestId',
+  as: 'presences',
+  onDelete: 'SET NULL',
+})
+
+LivePresence.belongsTo(LiveGuest, {
+  foreignKey: 'liveGuestId',
+  as: 'guest',
+})
 
   initialized = true
 }
 
-export const Models = { User, RefreshToken, OneTimeToken, AuthAuditEvent ,Course, Module,Lesson,Enrollment,LessonProgress}
+export const Models = {
+  User,
+  RefreshToken,
+  OneTimeToken,
+  AuthAuditEvent,
+  Course,
+  Module,
+  Lesson,
+  Enrollment,
+  LessonProgress,
+  LiveSession,
+  LiveGuest,
+  LivePresence,
+}
 
   

@@ -21,6 +21,8 @@ import { coursesRouter } from './modules/courses/courses.routes.js'
 import modulesRouter from './modules/modules/modules.routes.js'
 import lessonsRouter from './modules/lessons/lessons.routes.js'
 import enrollmentRouter from './modules/enrollment/enrollment.routes.js'
+import { liveRouter } from './modules/live/live.routes.js'
+import { handleLiveKitWebhook } from './modules/live/live.webhook.js'
 import cookieParser from 'cookie-parser'
 initializeModels()
 
@@ -32,6 +34,11 @@ app.use(pinoHttp({ logger }))
 app.use(helmet())
 app.use(cors({ origin: env.FRONTEND_URL, credentials: true }))
 app.use(cookieParser())
+app.post(
+  '/api/live/webhook',
+  express.raw({ type: 'application/webhook+json' }),
+  asyncHandler(handleLiveKitWebhook),
+)
 app.use(express.json({ limit: '1mb' }))
 app.use(express.urlencoded({ extended: false }))
 app.use(
@@ -64,5 +71,6 @@ app.use('/api', enrollmentRouter)
 app.use('/api/courses', coursesRouter)
 app.use('/api', modulesRouter)
 app.use('/api', lessonsRouter)
+app.use('/api/live', liveRouter)
 app.use(notFound)
 app.use(errorHandler)
