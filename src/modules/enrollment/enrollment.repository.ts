@@ -77,16 +77,38 @@ async findUserById(userId: string) {
   return User.findByPk(userId)
 }
 
-async findByUser(userId: string){
+
+async findByUser(userId: string) {
   return Enrollment.findAll({
-    where:{userId},
-    include:[
+    where: { userId },
+    include: [
       {
-        model:Course,
-        as:'course'
+        model: Course,
+        as: 'course',
+        include: [
+          {
+            model: Module,
+            as: 'modules',
+            include: [
+              {
+                model: Lesson,
+                as: 'lessons',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        model: LessonProgress,
+        as: 'lessonProgress',
       },
     ],
-    order:[['createdAt','DESC']],
+    order: [['createdAt', 'DESC']],
   })
 }
+
 }
+
+
+
+
