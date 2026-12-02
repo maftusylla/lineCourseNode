@@ -30,7 +30,7 @@ interface GuestIdentityInput {
   email: string
 }
 
-function safeSession(session: any) {
+function safeSession(session: { toJSON(): Record<string, unknown> }) {
   const data = session.toJSON()
   delete data.guestTokenHash
   return data
@@ -161,57 +161,59 @@ export class LiveService {
     return safeSession(session)
   }
 
-async startSession(teacherId: string, sessionId: string) {
-  const session = await this.assertTeacherOwner(teacherId, sessionId)
+  async startSession(teacherId: string, sessionId: string) {
+    const session = await this.assertTeacherOwner(teacherId, sessionId)
 
-  if (session.status !== 'scheduled') {
-    throw new ConflictError(
-      'Ce live ne peut pas être démarré dans son état actuel.',
-    )
-  }
+    if (session.status !== 'scheduled') {
+      throw new ConflictError(
+        'Ce live ne peut pas être démarré dans son état actuel.',
+      )
+    }
 
-  const activeSession =
-    await this.repository.findActiveSessionByCourse(session.courseId)
+    const activeSession =
+      await this.repository.findActiveSessionByCourse(session.courseId)
 
-  if (activeSession) {
-    throw new ConflictError(
-      'Un live est déjà en cours pour cette formation.',
-    )
-  }
+    if (activeSession) {
+      throw new ConflictError(
+        'Un live est déjà en cours pour cette formation.',
+      )
+    }
 
-  const token = await createLiveKitToken({
-    identity: `teacher-${teacherId}`,
-    name: session.teacher?.name ?? 'Professeur',
-    roomName: session.roomName,
-    canPublish: true,
-    canSubscribe: true,
-    canPublishData: true,
-  })
+    const serverUrl = this.getServerUrl()
 
-  const roomService = getLiveKitRoomService()
-
-  await roomService.createRoom({
-    name: session.roomName,
-    emptyTimeout: 300,
-    maxParticipants: session.maxParticipants,
-  })
-
-  try {
-    await this.repository.updateSession(session, {
-      status: 'live',
-      startedAt: new Date(),
+    const token = await createLiveKitToken({
+      identity: `teacher-${teacherId}`,
+      name: session.teacher?.name ?? 'Professeur',
+      roomName: session.roomName,
+      canPublish: true,
+      canSubscribe: true,
+      canPublishData: true,
     })
 
-    return {
-      session: safeSession(session),
-      token,
-      serverUrl: this.getServerUrl(),
+    const roomService = getLiveKitRoomService()
+
+    await roomService.createRoom({
+      name: session.roomName,
+      emptyTimeout: 300,
+      maxParticipants: session.maxParticipants,
+    })
+
+    try {
+      await this.repository.updateSession(session, {
+        status: 'live',
+        startedAt: new Date(),
+      })
+
+      return {
+        session: safeSession(session),
+        token,
+        serverUrl,
+      }
+    } catch (error) {
+      await roomService.deleteRoom(session.roomName).catch(() => undefined)
+      throw error
     }
-  } catch (error) {
-    await roomService.deleteRoom(session.roomName).catch(() => undefined)
-    throw error
   }
-}
   async joinSession(
     userId: string,
     role: UserRole,

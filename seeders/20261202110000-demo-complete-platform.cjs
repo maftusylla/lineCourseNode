@@ -296,13 +296,19 @@ module.exports = {
       }
       for (const enrollment of enrollmentRecords) {
         const courseLessons = lessonsByCourse.get(enrollment.course.id) || []
-        const mode = enrollment.learnerIndex % 4
-        const count = mode === 0 ? 0 : mode === 1 ? 2 : mode === 2 ? Math.ceil(courseLessons.length / 2) : courseLessons.length
+        const enrollmentIndex = enrollmentRecords.indexOf(enrollment)
+        const count = enrollmentIndex < 60
+          ? 0
+          : enrollmentIndex < 72
+            ? 2
+            : enrollmentIndex < 121
+              ? 8
+              : courseLessons.length
         for (let index = 0; index < count; index += 1) {
           const lesson = courseLessons[index]
           const key = `${enrollment.id}:${lesson.id}`
           if (progressKeys.has(key)) continue
-          progressRows.push({ id: stableUuid(`progress:${enrollment.id}:${lesson.id}`), enrollment_id: enrollment.id, lesson_id: lesson.id, progress: mode === 3 ? 100 : index === 0 ? 100 : 45, created_at: now, updated_at: now })
+          progressRows.push({ id: stableUuid(`progress:${enrollment.id}:${lesson.id}`), enrollment_id: enrollment.id, lesson_id: lesson.id, progress: enrollmentIndex >= 121 ? 100 : index === 0 ? 100 : 45, created_at: now, updated_at: now })
         }
       }
       if (progressRows.length) await queryInterface.bulkInsert('lesson_progress', progressRows, { transaction })
