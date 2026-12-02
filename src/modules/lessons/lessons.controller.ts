@@ -45,4 +45,27 @@ static async index(request: Request, response: Response) {
 
   return sendSuccess(response, result.lessons, 200, result.pagination)
 }
+
+  static async update(request: Request, response: Response) {
+    const params = request.validated!.params as { moduleId: string; lessonId: string }
+    const lesson = await lessonService.update(
+      params.lessonId,
+      params.moduleId,
+      request.auth!.userId,
+      request.auth!.role,
+      request.validated!.body as { titre?: string; contenu?: string },
+    )
+    return sendSuccess(response, lesson)
+  }
+
+  static async remove(request: Request, response: Response) {
+    const params = request.validated!.params as { moduleId: string; lessonId: string }
+    const result = await lessonService.remove(
+      params.lessonId,
+      params.moduleId,
+      request.auth!.userId,
+      request.auth!.role,
+    )
+    return sendSuccess(response, result)
+  }
 }

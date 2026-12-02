@@ -31,6 +31,13 @@ class InMemoryModuleRepository implements IModuleRepository {
     const offset = (input.page - 1) * input.perPage
     return { rows: rows.slice(offset, offset + input.perPage), count }
   }
+  async update(module: Module, data: { titre?: string; description?: string }) {
+    module.set(data)
+    return module
+  }
+  async deleteWithLessons(module: Module) {
+    this.modules.delete(module.id)
+  }
 }
 
 class InMemoryCourseRepository implements ICourseRepository {
@@ -156,5 +163,22 @@ describe('ModuleService', () => {
         role: 'learner',
       }),
     ).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('modifie uniquement un module du cours demandé', async () => {
+    const course = await courses.create({ titre: 'Cours', description: 'Description', userId: 'teacher-1' })
+    const module = await modules.create({ titre: 'Ancien', description: 'Description', courseId: course.id })
+
+    await expect(service.update(module.id, course.id, 'teacher-1', 'teacher', { titre: 'Nouveau' }))
+      .resolves.toMatchObject({ titre: 'Nouveau', courseId: course.id })
+  })
+
+  it('supprime le module et ses leçons via le repository', async () => {
+    const course = await courses.create({ titre: 'Cours', description: 'Description', userId: 'teacher-1' })
+    const module = await modules.create({ titre: 'Module', description: 'Description', courseId: course.id })
+
+    await expect(service.remove(module.id, course.id, 'teacher-1', 'teacher'))
+      .resolves.toMatchObject({ message: 'Le module a été supprimé.' })
+    await expect(modules.findById(module.id)).resolves.toBeNull()
   })
 })

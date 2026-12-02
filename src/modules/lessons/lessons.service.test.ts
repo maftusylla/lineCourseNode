@@ -49,6 +49,13 @@ class InMemoryModuleRepository implements IModuleRepository {
   }
   async findById(id: string) { return this.modules.get(id) ?? null }
   async list() { return { rows: [], count: 0 } }
+  async update(module: Module, data: { titre?: string; description?: string }) {
+    module.set(data)
+    return module
+  }
+  async deleteWithLessons(module: Module) {
+    this.modules.delete(module.id)
+  }
 }
 
 class InMemoryLessonRepository implements ILessonRepository {
@@ -64,6 +71,13 @@ class InMemoryLessonRepository implements ILessonRepository {
     const count = rows.length
     const offset = (input.page - 1) * input.perPage
     return { rows: rows.slice(offset, offset + input.perPage), count }
+  }
+  async update(lesson: Lesson, data: { titre?: string; contenu?: string }) {
+    lesson.set(data)
+    return lesson
+  }
+  async remove(lesson: Lesson) {
+    this.lessons.delete(lesson.id)
   }
 }
 
@@ -183,5 +197,24 @@ describe('LessonService', () => {
         role: 'learner',
       }),
     ).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('modifie une leçon sans pouvoir changer son module', async () => {
+    const course = await courses.create({ titre: 'Cours', description: 'Description', userId: 'teacher-1' })
+    const module = await modules.create({ titre: 'Module', description: 'Description', courseId: course.id })
+    const lesson = await lessons.createLesson({ titre: 'Ancienne', contenu: 'Contenu', moduleId: module.id })
+
+    await expect(service.update(lesson.id, module.id, 'teacher-1', 'teacher', { titre: 'Nouvelle' }))
+      .resolves.toMatchObject({ titre: 'Nouvelle', moduleId: module.id })
+  })
+
+  it('refuse la suppression d’une leçon demandée sous un autre module', async () => {
+    const course = await courses.create({ titre: 'Cours', description: 'Description', userId: 'teacher-1' })
+    const firstModule = await modules.create({ titre: 'Module 1', description: 'Description', courseId: course.id })
+    const secondModule = await modules.create({ titre: 'Module 2', description: 'Description', courseId: course.id })
+    const lesson = await lessons.createLesson({ titre: 'Leçon', contenu: 'Contenu', moduleId: firstModule.id })
+
+    await expect(service.remove(lesson.id, secondModule.id, 'teacher-1', 'teacher'))
+      .rejects.toMatchObject({ status: 404 })
   })
 })

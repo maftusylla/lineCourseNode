@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { ModuleController } from './modules.controller.js'
-import {createModuleSchema,courseModuleIdSchema,listModulesSchema,
+import {createModuleSchema,courseModuleIdSchema,listModulesSchema,updateModuleSchema,moduleResourceIdSchema,
 } from './modules.schema.js'
 import { authorize, authenticate } from '../../middlewares/authenticate.js'
 import { validateBody, validateParams, validateQuery } from '../../middlewares/validate.js'
@@ -23,5 +23,22 @@ router.get(
   validateParams(courseModuleIdSchema),
   validateQuery(listModulesSchema),
   asyncHandler(ModuleController.index),
+)
+
+router.patch(
+  '/courses/:id/modules/:moduleId',
+  authenticate,
+  authorize('admin', 'teacher'),
+  validateParams(moduleResourceIdSchema),
+  validateBody(updateModuleSchema),
+  asyncHandler(ModuleController.update),
+)
+
+router.delete(
+  '/courses/:id/modules/:moduleId',
+  authenticate,
+  authorize('admin', 'teacher'),
+  validateParams(moduleResourceIdSchema),
+  asyncHandler(ModuleController.remove),
 )
 export default router

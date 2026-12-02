@@ -1,5 +1,5 @@
 
-import { LessonRepository,type ILessonRepository,type CreateLessonRecord,type ListLessonsInput,
+import { LessonRepository,type ILessonRepository,type CreateLessonRecord,type ListLessonsInput,type UpdateLessonRecord,
 } from './lessons.repository.js'
 import { Course } from '../courses/courses.model.js'
 import type { UserRole } from '../users/user.model.js'
@@ -88,5 +88,38 @@ export class LessonService {
         total_pages: Math.ceil(result.count / input.perPage),
       },
     }
+  }
+
+  private async getOwnedLesson(lessonId: string, moduleId: string, userId: string, role: UserRole) {
+    const lesson = await this.lessons.findById(lessonId)
+    if (!lesson) throw new NotFoundError('Leçon introuvable.')
+
+    const module = await this.modules.findById(moduleId)
+    if (!module) throw new NotFoundError('Module introuvable.')
+    if (lesson.moduleId !== module.id) {
+      throw new NotFoundError('Leçon introuvable dans ce module.')
+    }
+
+    const course = await this.courses.findById(module.courseId)
+    if (!course) throw new NotFoundError('Cours introuvable.')
+    this.checkOwnership(course, userId, role)
+    return lesson
+  }
+
+  async update(
+    lessonId: string,
+    moduleId: string,
+    userId: string,
+    role: UserRole,
+    input: UpdateLessonRecord,
+  ) {
+    const lesson = await this.getOwnedLesson(lessonId, moduleId, userId, role)
+    return this.lessons.update(lesson, input)
+  }
+
+  async remove(lessonId: string, moduleId: string, userId: string, role: UserRole) {
+    const lesson = await this.getOwnedLesson(lessonId, moduleId, userId, role)
+    await this.lessons.remove(lesson)
+    return { message: 'La leçon a été supprimée.' }
   }
 }

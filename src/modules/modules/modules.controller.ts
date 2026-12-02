@@ -45,4 +45,27 @@ static async index(request: Request, response: Response) {
 
   return sendSuccess(response, result.modules, 200, result.pagination)
 }
+
+  static async update(request: Request, response: Response) {
+    const params = request.validated!.params as { id: string; moduleId: string }
+    const module = await moduleService.update(
+      params.moduleId,
+      params.id,
+      request.auth!.userId,
+      request.auth!.role,
+      request.validated!.body as { titre?: string; description?: string },
+    )
+    return sendSuccess(response, module)
+  }
+
+  static async remove(request: Request, response: Response) {
+    const params = request.validated!.params as { id: string; moduleId: string }
+    const result = await moduleService.remove(
+      params.moduleId,
+      params.id,
+      request.auth!.userId,
+      request.auth!.role,
+    )
+    return sendSuccess(response, result)
+  }
 }

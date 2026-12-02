@@ -112,6 +112,12 @@ export class LiveService {
       )
     }
 
+    if (!input.courseId && input.guestAccess === 'none') {
+      throw new BadRequestError(
+        'Un live indépendant doit utiliser un accès public ouvert ou avec salle d’attente.',
+      )
+    }
+
     if (
       input.scheduledStartAt &&
       input.scheduledEndAt &&
@@ -132,7 +138,9 @@ export class LiveService {
       )
     }
 
-    const guestAccess = input.guestAccess ?? 'none'
+    // Un live sans formation n'a pas de membres inscrits : il doit donc
+    // toujours être accessible via un lien public.
+    const guestAccess = input.guestAccess ?? (input.courseId ? 'none' : 'open')
     const guestLinkToken =
       guestAccess === 'none' ? null : generateLiveToken()
 

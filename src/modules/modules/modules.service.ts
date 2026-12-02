@@ -1,5 +1,5 @@
 
-import {ModuleRepository,type IModuleRepository,type CreateModuleRecord,type ListModulesInput,
+import {ModuleRepository,type IModuleRepository,type CreateModuleRecord,type ListModulesInput,type UpdateModuleRecord,
 } from './modules.repository.js'
 import { CourseRepository, type ICourseRepository } from '../courses/courses.repository.js'
 import { Course } from '../courses/courses.model.js'
@@ -74,5 +74,44 @@ export class ModuleService {
         total_pages: Math.ceil(result.count / input.perPage),
       },
     }
+  }
+
+  async update(
+    moduleId: string,
+    courseId: string,
+    userId: string,
+    role: UserRole,
+    input: UpdateModuleRecord,
+  ) {
+    const [module, course] = await Promise.all([
+      this.modules.findById(moduleId),
+      this.courses.findById(courseId),
+    ])
+
+    if (!course) throw new NotFoundError('Cours introuvable.')
+    if (!module) throw new NotFoundError('Module introuvable.')
+    if (module.courseId !== course.id) {
+      throw new NotFoundError('Module introuvable dans ce cours.')
+    }
+
+    this.checkOwnership(course, userId, role)
+    return this.modules.update(module, input)
+  }
+
+  async remove(moduleId: string, courseId: string, userId: string, role: UserRole) {
+    const [module, course] = await Promise.all([
+      this.modules.findById(moduleId),
+      this.courses.findById(courseId),
+    ])
+
+    if (!course) throw new NotFoundError('Cours introuvable.')
+    if (!module) throw new NotFoundError('Module introuvable.')
+    if (module.courseId !== course.id) {
+      throw new NotFoundError('Module introuvable dans ce cours.')
+    }
+
+    this.checkOwnership(course, userId, role)
+    await this.modules.deleteWithLessons(module)
+    return { message: 'Le module a été supprimé.' }
   }
 }

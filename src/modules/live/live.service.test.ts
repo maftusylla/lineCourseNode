@@ -138,6 +138,19 @@ describe('LiveService', () => {
     expect(findCourse).not.toHaveBeenCalled()
   })
 
+  it('active par défaut le lien public pour un live indépendant', async () => {
+    vi.spyOn(repository, 'createSession').mockImplementation(async (data) =>
+      LiveSession.build({ id: 'session-standalone', status: 'scheduled', ...data }),
+    )
+
+    const result = await service.createSession('teacher-1', {
+      titre: 'Session indépendante',
+    })
+
+    expect(result.session).toMatchObject({ courseId: null, guestAccess: 'open' })
+    expect(result.guestLinkToken).toMatch(/^[a-f0-9]{64}$/)
+  })
+
   it('refuse une date de fin antérieure ou égale au début', async () => {
     vi.spyOn(repository, 'findCourseById').mockResolvedValue(createCourse())
 

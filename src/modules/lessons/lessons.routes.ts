@@ -4,6 +4,8 @@ import {
   createLessonSchema,
   moduleIdSchema,
   listLessonsSchema,
+  updateLessonSchema,
+  lessonResourceIdSchema,
 } from './lessons.schema.js'
 import { authorize, authenticate } from '../../middlewares/authenticate.js'
 import { validateBody, validateParams, validateQuery } from '../../middlewares/validate.js'
@@ -26,6 +28,23 @@ router.get(
   validateParams(moduleIdSchema),
   validateQuery(listLessonsSchema),
   asyncHandler(LessonController.index),
+)
+
+router.patch(
+  '/courses/modules/:moduleId/lessons/:lessonId',
+  authenticate,
+  authorize('admin', 'teacher'),
+  validateParams(lessonResourceIdSchema),
+  validateBody(updateLessonSchema),
+  asyncHandler(LessonController.update),
+)
+
+router.delete(
+  '/courses/modules/:moduleId/lessons/:lessonId',
+  authenticate,
+  authorize('admin', 'teacher'),
+  validateParams(lessonResourceIdSchema),
+  asyncHandler(LessonController.remove),
 )
 
 export default router
