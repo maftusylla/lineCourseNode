@@ -397,14 +397,14 @@ async startSession(teacherId: string, sessionId: string) {
       guest.liveSessionId,
     )
 
+    if (session.status !== 'live') {
+      throw new ConflictError('Ce live n’est plus en cours.')
+    }
+
     if (session.guestAccess !== 'waiting') {
       throw new ForbiddenError(
         'Ce live ne possède pas de salle d’attente.',
       )
-    }
-
-    if (session.status !== 'live') {
-      throw new ConflictError('Ce live n’est plus en cours.')
     }
 
     if (guest.status !== 'pending') {
@@ -433,6 +433,10 @@ async startSession(teacherId: string, sessionId: string) {
       teacherId,
       guest.liveSessionId,
     )
+
+    if (session.status !== 'live') {
+      throw new ConflictError('Ce live n’est plus en cours.')
+    }
 
     if (session.guestAccess !== 'waiting') {
       throw new ForbiddenError(

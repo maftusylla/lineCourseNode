@@ -78,6 +78,11 @@ export class AuthService {
       passwordHash: await hashPassword(input.password),
       role: 'learner',
     })
+    logger.info({
+      id: user.id,
+      name: user.name,
+      message: 'Nouveau compte créé',
+    })
     const verificationToken = await this.issueOneTimeToken(
       user.id,
       'verify_email',

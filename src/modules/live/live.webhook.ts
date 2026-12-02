@@ -5,6 +5,7 @@ import { env } from '../../config/env.js'
 import { AppError } from '../../shared/errors.js'
 import { sendSuccess } from '../../shared/api-response.js'
 import { LiveSession } from './live-session.model.js'
+import { LiveGuest } from './live-guest.model.js'
 import { LivePresence } from './live-presence.model.js'
 
 export async function handleLiveKitWebhook(
@@ -89,28 +90,28 @@ export async function handleLiveKitWebhook(
   const participantSid = participant.sid
 
   if (event.event === 'participant_joined') {
+    let participantType: 'teacher' | 'learner' | 'guest'
+    let userId: string | null = null
+    let liveGuestId: string | null = null
+
+    if (identity.startsWith('teacher-')) {
+      participantType = 'teacher'
+      userId = identity.slice('teacher-'.length)
+    } else if (identity.startsWith('learner-')) {
+      participantType = 'learner'
+      userId = identity.slice('learner-'.length)
+    } else if (identity.startsWith('guest-')) {
+      participantType = 'guest'
+      liveGuestId = identity.slice('guest-'.length)
+    } else {
+      return sendSuccess(response, { received: true })
+    }
+
     const existing = await LivePresence.findOne({
       where: { participantSid },
     })
 
     if (!existing) {
-      let participantType: 'teacher' | 'learner' | 'guest'
-      let userId: string | null = null
-      let liveGuestId: string | null = null
-
-      if (identity.startsWith('teacher-')) {
-        participantType = 'teacher'
-        userId = identity.slice('teacher-'.length)
-      } else if (identity.startsWith('learner-')) {
-        participantType = 'learner'
-        userId = identity.slice('learner-'.length)
-      } else if (identity.startsWith('guest-')) {
-        participantType = 'guest'
-        liveGuestId = identity.slice('guest-'.length)
-      } else {
-        return sendSuccess(response, { received: true })
-      }
-
       await LivePresence.create({
         liveSessionId: session.id,
         userId,
@@ -123,6 +124,19 @@ export async function handleLiveKitWebhook(
         leftAt: null,
       })
     }
+
+    if (participantType === 'guest' && liveGuestId) {
+      const guest = await LiveGuest.findOne({
+        where: {
+          id: liveGuestId,
+          liveSessionId: session.id,
+        },
+      })
+
+      if (guest && ['accepted', 'joined'].includes(guest.status)) {
+        await guest.update({ status: 'joined' })
+      }
+    }
   }
 
   if (event.event === 'participant_left') {
@@ -134,6 +148,20 @@ export async function handleLiveKitWebhook(
       await presence.update({
         leftAt: new Date(),
       })
+    }
+
+    if (identity.startsWith('guest-')) {
+      const liveGuestId = identity.slice('guest-'.length)
+      const guest = await LiveGuest.findOne({
+        where: {
+          id: liveGuestId,
+          liveSessionId: session.id,
+        },
+      })
+
+      if (guest && guest.status === 'joined') {
+        await guest.update({ status: 'left' })
+      }
     }
   }
 
