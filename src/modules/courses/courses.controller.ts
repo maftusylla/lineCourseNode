@@ -27,6 +27,8 @@ export const CourseController = {
     const query = request.validated?.query as {
       page: number
       per_page: number
+      search?: string
+      sort: 'newest' | 'oldest' | 'title_asc' | 'title_desc'
     }
 
     const result = await service.list({
@@ -34,6 +36,8 @@ export const CourseController = {
       perPage: query.per_page,
       role: request.auth!.role,
       userId: request.auth!.userId,
+      search: query.search,
+      sort: query.sort,
     })
 
     return sendSuccess(response, result.courses, 200, result.pagination)
@@ -89,12 +93,16 @@ export const CourseController = {
   const query =request.validated?.query as {
     page:number
     per_page:number
+    search?: string
+    sort: 'newest' | 'oldest' | 'title_asc' | 'title_desc'
   }
   
 
   const result = await service.list({
     page: query.page,
     perPage: query.per_page,
+    search: query.search,
+    sort: query.sort,
   })
     return sendSuccess(response, result.courses, 200, result.pagination)
   

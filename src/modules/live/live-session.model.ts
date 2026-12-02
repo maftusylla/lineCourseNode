@@ -13,7 +13,7 @@ import type { User } from '../users/user.model.js'
 export const LIVE_GUEST_ACCESS = ['none', 'open', 'waiting'] as const
 export type LiveGuestAccess = (typeof LIVE_GUEST_ACCESS)[number]
 
-export const LIVE_STATUSES = ['scheduled', 'live', 'ended'] as const
+export const LIVE_STATUSES = ['scheduled', 'live', 'ended', 'cancelled'] as const
 export type LiveStatus = (typeof LIVE_STATUSES)[number]
 
 export class LiveSession extends Model<
@@ -21,7 +21,7 @@ export class LiveSession extends Model<
   InferCreationAttributes<LiveSession>
 > {
   declare id: CreationOptional<string>
-  declare courseId: string
+  declare courseId: CreationOptional<string | null>
   declare teacherId: string
   declare teacher?: User
   declare roomName: string
@@ -48,7 +48,7 @@ export class LiveSession extends Model<
         },
         courseId: {
           type: DataTypes.UUID,
-          allowNull: false,
+          allowNull: true,
           field: 'course_id',
         },
         teacherId: {

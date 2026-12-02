@@ -16,7 +16,7 @@ import {
 } from './livekit.service.js'
 
 interface CreateLiveInput {
-  courseId: string
+  courseId?: string
   titre: string
   description?: string | null
   scheduledStartAt?: Date | null
@@ -24,6 +24,8 @@ interface CreateLiveInput {
   maxParticipants?: number
   guestAccess?: 'none' | 'open' | 'waiting'
 }
+
+type UpdateLiveInput = Partial<Omit<CreateLiveInput, 'courseId'>>
 
 interface GuestIdentityInput {
   name: string
@@ -90,19 +92,21 @@ export class LiveService {
   }
 
   async createSession(teacherId: string, input: CreateLiveInput) {
-    const course = await this.repository.findCourseById(input.courseId)
+    const course = input.courseId
+      ? await this.repository.findCourseById(input.courseId)
+      : null
 
-    if (!course) {
+    if (input.courseId && !course) {
       throw new NotFoundError('Formation introuvable.')
     }
 
-    if (course.userId !== teacherId) {
+    if (course && course.userId !== teacherId) {
       throw new ForbiddenError(
         'Vous ne pouvez créer un live que pour votre propre formation.',
       )
     }
 
-    if (course.status !== 'published') {
+    if (course && course.status !== 'published') {
       throw new BadRequestError(
         'La formation doit être publiée pour créer un live.',
       )
@@ -118,8 +122,9 @@ export class LiveService {
       )
     }
 
-    const activeSession =
-      await this.repository.findActiveSessionByCourse(input.courseId)
+    const activeSession = input.courseId
+      ? await this.repository.findActiveSessionByCourse(input.courseId)
+      : null
 
     if (activeSession) {
       throw new ConflictError(
@@ -132,7 +137,7 @@ export class LiveService {
       guestAccess === 'none' ? null : generateLiveToken()
 
     const session = await this.repository.createSession({
-      courseId: input.courseId,
+      courseId: input.courseId ?? null,
       teacherId,
       roomName: `linecourse-${randomUUID()}`,
       titre: input.titre,
@@ -156,6 +161,22 @@ export class LiveService {
     return this.repository.findSessionsByTeacher(teacherId)
   }
 
+  async listCourseSessions(teacherId: string, courseId: string) {
+    const course = await this.repository.findCourseById(courseId)
+
+    if (!course) {
+      throw new NotFoundError('Formation introuvable.')
+    }
+
+    if (course.userId !== teacherId) {
+      throw new ForbiddenError(
+        'Vous ne pouvez consulter que les lives de vos formations.',
+      )
+    }
+
+    return this.repository.findSessionsByCourse(courseId)
+  }
+
   async getSessionForTeacher(teacherId: string, sessionId: string) {
     const session = await this.assertTeacherOwner(teacherId, sessionId)
     return safeSession(session)
@@ -170,8 +191,9 @@ export class LiveService {
       )
     }
 
-    const activeSession =
-      await this.repository.findActiveSessionByCourse(session.courseId)
+    const activeSession = session.courseId
+      ? await this.repository.findActiveSessionByCourse(session.courseId)
+      : null
 
     if (activeSession) {
       throw new ConflictError(
@@ -214,6 +236,120 @@ export class LiveService {
       throw error
     }
   }
+
+  async updateSession(
+    teacherId: string,
+    sessionId: string,
+    input: UpdateLiveInput,
+  ) {
+    const session = await this.assertTeacherOwner(teacherId, sessionId)
+
+    if (session.status !== 'scheduled') {
+      throw new ConflictError(
+        'Seul un live programmé peut être modifié.',
+      )
+    }
+
+    const start = input.scheduledStartAt === undefined
+      ? session.scheduledStartAt
+      : input.scheduledStartAt
+    const end = input.scheduledEndAt === undefined
+      ? session.scheduledEndAt
+      : input.scheduledEndAt
+
+    if (start && end && end <= start) {
+      throw new BadRequestError(
+        'La fin du live doit être postérieure à son début.',
+      )
+    }
+
+    let guestTokenHash: string | null | undefined
+    let guestLinkToken: string | null = null
+
+    if (input.guestAccess === 'none') {
+      guestTokenHash = null
+    } else if (
+      input.guestAccess &&
+      input.guestAccess !== session.guestAccess
+    ) {
+      guestLinkToken = generateLiveToken()
+      guestTokenHash = hashLiveToken(guestLinkToken)
+    }
+
+    await this.repository.updateSession(session, {
+      titre: input.titre ?? session.titre,
+      description: input.description === undefined
+        ? session.description
+        : input.description,
+      scheduledStartAt: start,
+      scheduledEndAt: end,
+      maxParticipants: input.maxParticipants ?? session.maxParticipants,
+      guestAccess: input.guestAccess ?? session.guestAccess,
+      ...(guestTokenHash !== undefined ? { guestTokenHash } : {}),
+    })
+
+    return {
+      session: safeSession(session),
+      guestLinkToken,
+    }
+  }
+
+  async cancelSession(teacherId: string, sessionId: string) {
+    const session = await this.assertTeacherOwner(teacherId, sessionId)
+
+    if (session.status !== 'scheduled') {
+      throw new ConflictError(
+        'Seul un live programmé peut être annulé.',
+      )
+    }
+
+    await this.repository.updateSession(session, {
+      status: 'cancelled',
+      guestAccess: 'none',
+      guestTokenHash: null,
+    })
+
+    return {
+      message: 'Le live a été annulé.',
+      session: safeSession(session),
+    }
+  }
+
+  async regenerateGuestLink(teacherId: string, sessionId: string) {
+    const session = await this.assertTeacherOwner(teacherId, sessionId)
+
+    if (session.status === 'ended' || session.status === 'cancelled') {
+      throw new ConflictError('Ce live ne peut plus recevoir de lien invité.')
+    }
+
+    if (session.guestAccess === 'none') {
+      throw new BadRequestError(
+        'Activez un mode d’accès invité avant de générer un lien.',
+      )
+    }
+
+    const guestLinkToken = generateLiveToken()
+    await this.repository.updateSession(session, {
+      guestTokenHash: hashLiveToken(guestLinkToken),
+    })
+
+    return { guestLinkToken }
+  }
+
+  async revokeGuestLink(teacherId: string, sessionId: string) {
+    const session = await this.assertTeacherOwner(teacherId, sessionId)
+
+    if (session.status === 'ended' || session.status === 'cancelled') {
+      throw new ConflictError('Ce live ne peut plus être modifié.')
+    }
+
+    await this.repository.updateSession(session, {
+      guestAccess: 'none',
+      guestTokenHash: null,
+    })
+
+    return { message: 'Le lien invité a été révoqué.' }
+  }
   async joinSession(
     userId: string,
     role: UserRole,
@@ -232,10 +368,12 @@ export class LiveService {
         )
       }
     } else if (role === 'learner') {
-      const enrollment = await this.repository.findEnrollment(
-        userId,
-        session.courseId,
-      )
+      const enrollment = session.courseId
+        ? await this.repository.findEnrollment(
+          userId,
+          session.courseId,
+        )
+        : null
 
       if (!enrollment) {
         throw new ForbiddenError(
@@ -474,6 +612,25 @@ export class LiveService {
     }
 
     return getLiveKitRoomService().listParticipants(session.roomName)
+  }
+
+  async removeParticipant(
+    teacherId: string,
+    sessionId: string,
+    identity: string,
+  ) {
+    const session = await this.assertTeacherOwner(teacherId, sessionId)
+
+    if (session.status !== 'live') {
+      throw new ConflictError('Ce live n’est pas en cours.')
+    }
+
+    await getLiveKitRoomService().removeParticipant(
+      session.roomName,
+      identity,
+    )
+
+    return { message: 'Le participant a été déconnecté.' }
   }
 
   async endSession(teacherId: string, sessionId: string) {

@@ -2,7 +2,6 @@ import { Router } from 'express'
 import {
   authenticate,
   authorize,
-  requireVerifiedEmail,
 } from '../../middlewares/authenticate.js'
 import { validateBody, validateParams, validateQuery } from '../../middlewares/validate.js'
 import { asyncHandler } from '../../shared/async-handler.js'
@@ -17,7 +16,7 @@ import {
 
 export const userRouter = Router()
 
-userRouter.use(authenticate, requireVerifiedEmail, authorize('admin'))
+userRouter.use(authenticate, authorize('admin'))
 userRouter.get('/', validateQuery(listUsersSchema), asyncHandler(UserController.index))
 userRouter.post('/', validateBody(createUserSchema), asyncHandler(UserController.create))
 userRouter.get(

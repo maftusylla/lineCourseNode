@@ -23,6 +23,16 @@ export const LiveController = {
     return sendSuccess(response, result)
   },
 
+  async courseSessions(request: Request, response: Response) {
+    const params = request.validated?.params as { courseId: string }
+    const result = await service.listCourseSessions(
+      request.auth!.userId,
+      params.courseId,
+    )
+
+    return sendSuccess(response, result)
+  },
+
   async show(request: Request, response: Response) {
     const params = request.validated?.params as { sessionId: string }
 
@@ -38,6 +48,47 @@ export const LiveController = {
     const params = request.validated?.params as { sessionId: string }
 
     const result = await service.startSession(
+      request.auth!.userId,
+      params.sessionId,
+    )
+
+    return sendSuccess(response, result)
+  },
+
+  async update(request: Request, response: Response) {
+    const params = request.validated?.params as { sessionId: string }
+    const result = await service.updateSession(
+      request.auth!.userId,
+      params.sessionId,
+      request.validated?.body as Parameters<LiveService['updateSession']>[2],
+    )
+
+    return sendSuccess(response, result)
+  },
+
+  async cancel(request: Request, response: Response) {
+    const params = request.validated?.params as { sessionId: string }
+    const result = await service.cancelSession(
+      request.auth!.userId,
+      params.sessionId,
+    )
+
+    return sendSuccess(response, result)
+  },
+
+  async regenerateGuestLink(request: Request, response: Response) {
+    const params = request.validated?.params as { sessionId: string }
+    const result = await service.regenerateGuestLink(
+      request.auth!.userId,
+      params.sessionId,
+    )
+
+    return sendSuccess(response, result)
+  },
+
+  async revokeGuestLink(request: Request, response: Response) {
+    const params = request.validated?.params as { sessionId: string }
+    const result = await service.revokeGuestLink(
       request.auth!.userId,
       params.sessionId,
     )
@@ -160,6 +211,18 @@ export const LiveController = {
     const result = await service.getAttendance(
       request.auth!.userId,
       params.sessionId,
+    )
+
+    return sendSuccess(response, result)
+  },
+
+  async removeParticipant(request: Request, response: Response) {
+    const params = request.validated?.params as { sessionId: string }
+    const input = request.validated?.body as { identity: string }
+    const result = await service.removeParticipant(
+      request.auth!.userId,
+      params.sessionId,
+      input.identity,
     )
 
     return sendSuccess(response, result)

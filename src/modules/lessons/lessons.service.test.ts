@@ -14,6 +14,14 @@ initializeModels()
 class InMemoryCourseRepository implements ICourseRepository {
   readonly courses = new Map<string, Course>()
   async findById(id: string) { return this.courses.get(id) ?? null }
+  async findPublishability(courseId: string) {
+    const exists = this.courses.has(courseId)
+    return {
+      moduleCount: exists ? 1 : 0,
+      lessonCount: exists ? 1 : 0,
+      contentLessonCount: exists ? 1 : 0,
+    }
+  }
   async findPublishedById(id: string): Promise<Course | null> {
     const course = [...this.courses.values()].find(
       (course) => course.id === id && course.status === 'published',

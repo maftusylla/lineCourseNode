@@ -17,6 +17,9 @@ import {
   guestIdSchema,
   guestIdentitySchema,
   guestRequestStatusSchema,
+  updateLiveSchema,
+  courseIdSchema,
+  participantIdentitySchema,
 } from './live.schema.js'
 
 export const liveRouter = Router()
@@ -57,6 +60,13 @@ liveRouter.get(
 )
 
 liveRouter.get(
+  '/courses/:courseId',
+  authorize('teacher'),
+  validateParams(courseIdSchema),
+  asyncHandler(LiveController.courseSessions),
+)
+
+liveRouter.get(
   '/:sessionId',
   authorize('teacher'),
   validateParams(liveSessionIdSchema),
@@ -68,6 +78,35 @@ liveRouter.post(
   authorize('teacher'),
   validateParams(liveSessionIdSchema),
   asyncHandler(LiveController.start),
+)
+
+liveRouter.patch(
+  '/:sessionId',
+  authorize('teacher'),
+  validateParams(liveSessionIdSchema),
+  validateBody(updateLiveSchema),
+  asyncHandler(LiveController.update),
+)
+
+liveRouter.post(
+  '/:sessionId/cancel',
+  authorize('teacher'),
+  validateParams(liveSessionIdSchema),
+  asyncHandler(LiveController.cancel),
+)
+
+liveRouter.post(
+  '/:sessionId/guest-link/regenerate',
+  authorize('teacher'),
+  validateParams(liveSessionIdSchema),
+  asyncHandler(LiveController.regenerateGuestLink),
+)
+
+liveRouter.post(
+  '/:sessionId/guest-link/revoke',
+  authorize('teacher'),
+  validateParams(liveSessionIdSchema),
+  asyncHandler(LiveController.revokeGuestLink),
 )
 
 liveRouter.post(
@@ -102,6 +141,14 @@ liveRouter.get(
   authorize('teacher'),
   validateParams(liveSessionIdSchema),
   asyncHandler(LiveController.attendance),
+)
+
+liveRouter.delete(
+  '/:sessionId/participants',
+  authorize('teacher'),
+  validateParams(liveSessionIdSchema),
+  validateBody(participantIdentitySchema),
+  asyncHandler(LiveController.removeParticipant),
 )
 
 liveRouter.post(

@@ -19,6 +19,10 @@ class InMemoryCourseRepository implements ICourseRepository {
     return this.courses.get(id) ?? null
   }
 
+  async findPublishability() {
+    return { moduleCount: 1, lessonCount: 1, contentLessonCount: 1 }
+  }
+
   async findPublishedById(id: string): Promise<Course | null> {
     const course = [...this.courses.values()].find(
       (course) => course.id === id && course.status === 'published',
@@ -170,6 +174,26 @@ describe('CourseService', () => {
     await expect(
       service.publish(course.id, 'teacher-1', 'teacher'),
     ).rejects.toMatchObject({ status: 409 })
+  })
+
+  it('refuse de publier une formation sans contenu pédagogique exploitable', async () => {
+    const course = await courses.create({
+      titre: 'Cours incomplet',
+      description: 'Description',
+      userId: 'teacher-1',
+    })
+    courses.findPublishability = async () => ({
+      moduleCount: 1,
+      lessonCount: 1,
+      contentLessonCount: 0,
+    })
+
+    await expect(
+      service.publish(course.id, 'teacher-1', 'teacher'),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: 'COURSE_NOT_READY_FOR_PUBLICATION',
+    })
   })
 
   it('autorise un admin sur tous les cours', async () => {

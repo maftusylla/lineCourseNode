@@ -1,6 +1,6 @@
 
 import { Router } from 'express'
-import {authenticate,authorize,requireVerifiedEmail} from '../../middlewares/authenticate.js'
+import { authenticate, authorize } from '../../middlewares/authenticate.js'
 import {validateQuery,validateBody,validateParams} from '../../middlewares/validate.js'
 import { asyncHandler } from '../../shared/async-handler.js'
 import { CourseController } from './courses.controller.js'
@@ -18,7 +18,7 @@ coursesRouter.get(
   validateParams(courseIdSchema),
   asyncHandler(CourseController.publicShow),
 )
-coursesRouter.use(authenticate, requireVerifiedEmail)
+coursesRouter.use(authenticate)
 
 coursesRouter.get(
   '/',

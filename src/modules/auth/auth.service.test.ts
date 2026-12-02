@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { verifyPassword } from '../../shared/password.js'
-import { hashText } from '../../shared/token.js'
 import {
   FakeMailService,
   InMemoryAuditRepository,
@@ -47,7 +46,7 @@ describe('AuthService', () => {
     return { ...registration, ...session }
   }
 
-  it('inscrit un learner sans ouvrir de session et envoie une vérification', async () => {
+  it('inscrit un learner sans ouvrir de session ni envoyer de vérification', async () => {
     const result = await service.register(
       registerSchema.parse({
         name: 'Awa Ndiaye',
@@ -64,15 +63,14 @@ describe('AuthService', () => {
       role: 'learner',
       email_verified: false,
     })
-    expect(result.verification_required).toBe(true)
+    expect(result).not.toHaveProperty('verification_required')
     expect(result).not.toHaveProperty('access_token')
     expect(result).not.toHaveProperty('refresh_token')
     expect(await sessions.listActiveByUser(result.user.id)).toHaveLength(0)
     expect(user?.passwordHash).not.toBe('Secret123!')
     await expect(verifyPassword('Secret123!', user!.passwordHash)).resolves.toBe(true)
-    expect(mail.verifications).toHaveLength(1)
-    expect(oneTimeTokens.tokens[0]?.tokenHash).not.toBe(mail.verifications[0]?.token)
-    expect(oneTimeTokens.tokens[0]?.contextHash).toBe(hashText('awa@example.com'))
+    expect(mail.verifications).toHaveLength(0)
+    expect(oneTimeTokens.tokens).toHaveLength(0)
     expect(audit.events.some((event) => event.eventType === 'auth.registered')).toBe(true)
   })
 
@@ -106,7 +104,8 @@ describe('AuthService', () => {
   })
 
   it('vérifie l’email avec un token utilisable une seule fois', async () => {
-    await register()
+    const registered = await register()
+    await service.resendVerification(registered.user.id, context)
     const token = mail.verifications[0]!.token
 
     await expect(service.verifyEmail(token, context)).resolves.toMatchObject({
@@ -120,6 +119,7 @@ describe('AuthService', () => {
 
   it('refuse qu’un lien émis pour une ancienne adresse vérifie la nouvelle', async () => {
     const registered = await register()
+    await service.resendVerification(registered.user.id, context)
     const rawToken = mail.verifications[0]!.token
     const storedToken = oneTimeTokens.tokens[0]!
     const user = await users.findById(registered.user.id)
@@ -132,6 +132,7 @@ describe('AuthService', () => {
 
   it('ne consomme pas le token de vérification si son utilisateur n’existe plus', async () => {
     const registered = await register()
+    await service.resendVerification(registered.user.id, context)
     const rawToken = mail.verifications[0]!.token
     const storedToken = oneTimeTokens.tokens[0]!
     users.users.delete(registered.user.id)

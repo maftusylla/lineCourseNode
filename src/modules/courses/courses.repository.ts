@@ -4,7 +4,7 @@ import { Course } from './courses.model.js'
 import { Module } from '../modules/modules.model.js'
 import { Lesson } from '../lessons/lessons.model.js'
 
-import { Op, type WhereOptions } from 'sequelize'
+import { Op, type Order, type WhereOptions } from 'sequelize'
 
 export interface CreateCoursesRecord {
   titre: string
@@ -26,10 +26,17 @@ export interface ListCoursesInput {
   perPage: number
   role?: UserRole
   userId?: string
+  search?: string
+  sort?: 'newest' | 'oldest' | 'title_asc' | 'title_desc'
 }
 
 export interface ICourseRepository {
   findById(id: string): Promise<Course | null>
+  findPublishability(courseId: string): Promise<{
+    moduleCount: number
+    lessonCount: number
+    contentLessonCount: number
+  }>
   create(data: CreateCoursesRecord): Promise<Course>
   update(course: Course, data: UpdateCourseRecord): Promise<Course>
   softDelete(course: Course): Promise<void>
@@ -41,6 +48,21 @@ export interface ICourseRepository {
 export class CourseRepository implements ICourseRepository {
   findById(id: string): Promise<Course | null> {
     return Course.findByPk(id)
+  }
+
+  async findPublishability(courseId: string) {
+    const [moduleCount, lessonCount, contentLessonCount] = await Promise.all([
+      Module.count({ where: { courseId } }),
+      Lesson.count({
+        include: [{ model: Module, as: 'module', where: { courseId }, required: true }],
+      }),
+      Lesson.count({
+        where: { contenu: { [Op.ne]: '' } },
+        include: [{ model: Module, as: 'module', where: { courseId }, required: true }],
+      }),
+    ])
+
+    return { moduleCount, lessonCount, contentLessonCount }
   }
 
   create(data: CreateCoursesRecord): Promise<Course> {
@@ -75,19 +97,44 @@ export class CourseRepository implements ICourseRepository {
       }
     }
 
+    const publicCatalogue = input.role === undefined || input.role === 'learner'
+    const whereWithSearch: WhereOptions = input.search
+      ? {
+          [Op.and]: [
+            where,
+            {
+              [Op.or]: [
+                { titre: { [Op.like]: `%${input.search}%` } },
+                { description: { [Op.like]: `%${input.search}%` } },
+              ],
+            },
+          ],
+        }
+      : where
+    const order: Order = input.sort === 'oldest'
+      ? [['createdAt', 'ASC']]
+      : input.sort === 'title_asc'
+        ? [['titre', 'ASC']]
+        : input.sort === 'title_desc'
+          ? [['titre', 'DESC']]
+          : [['createdAt', 'DESC']]
+
     return Course.findAndCountAll({
-      where,
+      where: whereWithSearch,
       limit: input.perPage,
       offset: (input.page - 1) * input.perPage,
-      order: [['createdAt', 'DESC']],
+      order,
       include: [
       {
         model: Module,
         as: 'modules',
+        required: publicCatalogue,
         include: [
           {
             model: Lesson,
             as: 'lessons',
+            required: publicCatalogue,
+            ...(publicCatalogue ? { where: { contenu: { [Op.ne]: '' } } } : {}),
           },
         ],
       },
@@ -105,10 +152,13 @@ async findPublishedById(id: string): Promise<Course | null> {
       {
         model: Module,
         as: 'modules',
+        required: true,
         include: [
           {
             model: Lesson,
             as: 'lessons',
+            required: true,
+            where: { contenu: { [Op.ne]: '' } },
           },
         ],
       },

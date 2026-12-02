@@ -83,23 +83,11 @@ export class AuthService {
       name: user.name,
       message: 'Nouveau compte créé',
     })
-    const verificationToken = await this.issueOneTimeToken(
-      user.id,
-      'verify_email',
-      env.EMAIL_VERIFICATION_TTL_MINUTES,
-      context,
-      user.email,
-    )
-    await this.mail.sendEmailVerification(user, verificationToken)
     await this.recordAudit('auth.registered', 'success', user.id, user.email, context)
 
     return {
       user: user.toSafeJSON(),
-      verification_required: true,
-      message: 'Consultez votre messagerie pour vérifier votre adresse.',
-      ...(env.AUTH_EXPOSE_DEBUG_TOKENS
-        ? { debug: { verification_token: verificationToken } }
-        : {}),
+      message: 'Compte créé avec succès.',
     }
   }
 

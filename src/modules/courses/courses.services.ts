@@ -112,6 +112,23 @@ export class CourseService {
       throw new ConflictError('Seuls les brouillons peuvent être publiés.')
     }
 
+    const publishability = await this.courses.findPublishability(course.id)
+    const missing: string[] = []
+
+    if (publishability.moduleCount < 1) missing.push('au moins un module')
+    if (publishability.lessonCount < 1) missing.push('au moins une leçon')
+    if (publishability.contentLessonCount < 1) {
+      missing.push('une leçon avec un contenu pédagogique non vide')
+    }
+
+    if (missing.length > 0) {
+      throw new ConflictError(
+        `La formation ne peut pas être publiée : ${missing.join(', ')} sont requis.`,
+        { missing },
+        'COURSE_NOT_READY_FOR_PUBLICATION',
+      )
+    }
+
     return this.courses.publish(course)
   }
   async getPublicById(id: string) {

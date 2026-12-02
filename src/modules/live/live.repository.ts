@@ -20,7 +20,7 @@ export class LiveRepository {
   }
 
   createSession(data: {
-    courseId: string
+    courseId: string | null
     teacherId: string
     roomName: string
     titre: string
@@ -69,6 +69,7 @@ export class LiveRepository {
     return LiveSession.findAll({
       where: { courseId },
       attributes: { exclude: ['guestTokenHash'] },
+      include: [{ model: Course, as: 'course' }],
       order: [['createdAt', 'DESC']],
     })
   }
@@ -76,9 +77,16 @@ export class LiveRepository {
   updateSession(
     session: LiveSession,
     data: Partial<{
-      status: 'scheduled' | 'live' | 'ended'
+      status: 'scheduled' | 'live' | 'ended' | 'cancelled'
       startedAt: Date | null
       endedAt: Date | null
+      titre: string
+      description: string | null
+      scheduledStartAt: Date | null
+      scheduledEndAt: Date | null
+      maxParticipants: number
+      guestAccess: 'none' | 'open' | 'waiting'
+      guestTokenHash: string | null
     }>,
   ) {
     return session.update(data)

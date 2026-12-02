@@ -116,6 +116,28 @@ describe('LiveService', () => {
     expect(result.guestLinkToken).toMatch(/^[a-f0-9]{64}$/)
   })
 
+  it('permet au professeur de programmer un live sans formation associée', async () => {
+    const findCourse = vi.spyOn(repository, 'findCourseById')
+    vi.spyOn(repository, 'createSession').mockImplementation(async (data) =>
+      LiveSession.build({
+        id: 'session-standalone',
+        status: 'scheduled',
+        startedAt: null,
+        endedAt: null,
+        ...data,
+      }),
+    )
+
+    const result = await service.createSession('teacher-1', {
+      titre: 'Session depuis le tableau de bord',
+      guestAccess: 'open',
+    })
+
+    expect(result.session).toMatchObject({ courseId: null })
+    expect(result.guestLinkToken).toMatch(/^[a-f0-9]{64}$/)
+    expect(findCourse).not.toHaveBeenCalled()
+  })
+
   it('refuse une date de fin antérieure ou égale au début', async () => {
     vi.spyOn(repository, 'findCourseById').mockResolvedValue(createCourse())
 
@@ -142,6 +164,35 @@ describe('LiveService', () => {
     expect(getLiveKitRoomService).not.toHaveBeenCalled()
   })
 
+  it('démarre puis termine une session avec une room LiveKit', async () => {
+    const session = createSession()
+    const roomService = {
+      createRoom: vi.fn().mockResolvedValue(undefined),
+      deleteRoom: vi.fn().mockResolvedValue(undefined),
+    }
+    env.LIVEKIT_URL = 'wss://livekit.example.test'
+    vi.mocked(createLiveKitToken).mockResolvedValue('livekit-token')
+    vi.mocked(getLiveKitRoomService).mockReturnValue(roomService as never)
+    vi.spyOn(repository, 'findSessionById').mockResolvedValue(session)
+    vi.spyOn(repository, 'findActiveSessionByCourse').mockResolvedValue(null)
+    vi.spyOn(repository, 'updateSession').mockImplementation(async (_session, data) => {
+      session.set(data)
+      return session
+    })
+
+    await expect(
+      service.startSession('teacher-1', session.id),
+    ).resolves.toMatchObject({ token: 'livekit-token' })
+    expect(roomService.createRoom).toHaveBeenCalledWith(expect.objectContaining({
+      name: session.roomName,
+    }))
+
+    await expect(
+      service.endSession('teacher-1', session.id),
+    ).resolves.toMatchObject({ session: { status: 'ended' } })
+    expect(roomService.deleteRoom).toHaveBeenCalledWith(session.roomName)
+  })
+
   it('accepte puis refuse uniquement une demande en attente du live du professeur', async () => {
     const session = createSession('live')
     const guest = LiveGuest.build({
@@ -166,6 +217,60 @@ describe('LiveService', () => {
     guest.set({ status: 'pending' })
     await expect(service.rejectGuest('teacher-1', guest.id)).resolves.toMatchObject({
       status: 'rejected',
+    })
+  })
+
+  it('liste les sessions d’une formation uniquement pour son professeur', async () => {
+    vi.spyOn(repository, 'findCourseById').mockResolvedValue(createCourse())
+    const findSessions = vi.spyOn(repository, 'findSessionsByCourse')
+      .mockResolvedValue([])
+
+    await expect(
+      service.listCourseSessions('teacher-1', 'course-1'),
+    ).resolves.toEqual([])
+    expect(findSessions).toHaveBeenCalledWith('course-1')
+
+    await expect(
+      service.listCourseSessions('teacher-2', 'course-1'),
+    ).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('modifie et régénère le lien d’un live programmé', async () => {
+    const session = createSession()
+    vi.spyOn(repository, 'findSessionById').mockResolvedValue(session)
+    vi.spyOn(repository, 'updateSession').mockImplementation(async (_session, data) => {
+      session.set(data)
+      return session
+    })
+
+    const updated = await service.updateSession('teacher-1', session.id, {
+      titre: 'Session mise à jour',
+      guestAccess: 'open',
+    })
+
+    expect(updated.session).toMatchObject({ titre: 'Session mise à jour' })
+    expect(updated.guestLinkToken).toMatch(/^[a-f0-9]{64}$/)
+
+    const regenerated = await service.regenerateGuestLink(
+      'teacher-1',
+      session.id,
+    )
+    expect(regenerated.guestLinkToken).toMatch(/^[a-f0-9]{64}$/)
+  })
+
+  it('annule un live programmé et révoque son accès invité', async () => {
+    const session = createSession()
+    vi.spyOn(repository, 'findSessionById').mockResolvedValue(session)
+    vi.spyOn(repository, 'updateSession').mockImplementation(async (_session, data) => {
+      session.set(data)
+      return session
+    })
+
+    const result = await service.cancelSession('teacher-1', session.id)
+
+    expect(result.session).toMatchObject({
+      status: 'cancelled',
+      guestAccess: 'none',
     })
   })
 })

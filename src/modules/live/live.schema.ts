@@ -2,7 +2,7 @@
 import { z } from 'zod'
 
 export const createLiveSchema = z.object({
-  courseId: z.uuid({ error: 'Identifiant de formation invalide.' }),
+  courseId: z.uuid({ error: 'Identifiant de formation invalide.' }).optional(),
 
   titre: z.string()
     .trim()
@@ -39,8 +39,33 @@ export const createLiveSchema = z.object({
   }
 })
 
+export const updateLiveSchema = z.object({
+  titre: z.string().trim().min(3).max(150).optional(),
+  description: z.string().trim().max(5000).nullable().optional(),
+  scheduledStartAt: z.coerce.date().nullable().optional(),
+  scheduledEndAt: z.coerce.date().nullable().optional(),
+  maxParticipants: z.number().int().min(2).max(100).optional(),
+  guestAccess: z.enum(['none', 'open', 'waiting']).optional(),
+}).superRefine((data, context) => {
+  if (
+    data.scheduledStartAt &&
+    data.scheduledEndAt &&
+    data.scheduledEndAt <= data.scheduledStartAt
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['scheduledEndAt'],
+      message: 'La fin du live doit être postérieure à son début.',
+    })
+  }
+})
+
 export const liveSessionIdSchema = z.object({
   sessionId: z.uuid({ error: 'Identifiant du live invalide.' }),
+})
+
+export const courseIdSchema = z.object({
+  courseId: z.uuid({ error: 'Identifiant de formation invalide.' }),
 })
 
 export const guestTokenSchema = z.object({

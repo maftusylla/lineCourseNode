@@ -20,7 +20,7 @@ export const openApiDocument = {
     title: 'Cours-Alygne — Auth API',
     version: '1.0.0',
     description:
-      'Socle pédagogique complet : comptes, JWT, sessions, vérification email, récupération du mot de passe et RBAC.',
+      'API LineCourse : comptes, JWT, sessions, formations, inscriptions, progression, récupération du mot de passe, RBAC et sessions LiveKit.',
   },
   servers: [{ url: 'http://localhost:3000/api', description: 'Développement local' }],
   tags: [
@@ -30,6 +30,9 @@ export const openApiDocument = {
     { name: 'Sessions' },
     { name: 'Users administration' },
     { name: 'Authorization demos' },
+    { name: 'Courses' },
+    { name: 'Learning content' },
+    { name: 'Live sessions' },
   ],
   components: {
     securitySchemes: {
@@ -188,6 +191,93 @@ export const openApiDocument = {
           },
         ],
       },
+      Course: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          titre: { type: 'string' },
+          description: { type: 'string' },
+          imageUrl: { type: ['string', 'null'], format: 'uri' },
+          status: { type: 'string', enum: ['draft', 'published', 'archived'] },
+          userId: { type: 'string', format: 'uuid' },
+          modules: { type: 'array', items: { $ref: '#/components/schemas/Module' } },
+        },
+      },
+      Module: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          titre: { type: 'string' },
+          description: { type: 'string' },
+          courseId: { type: 'string', format: 'uuid' },
+          lessons: { type: 'array', items: { $ref: '#/components/schemas/Lesson' } },
+        },
+      },
+      Lesson: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          titre: { type: 'string' },
+          contenu: { type: 'string' },
+          moduleId: { type: 'string', format: 'uuid' },
+        },
+      },
+      CreateCourseInput: {
+        type: 'object',
+        required: ['titre', 'description'],
+        properties: {
+          titre: { type: 'string', minLength: 1, maxLength: 120 },
+          description: { type: 'string', minLength: 1, maxLength: 1000 },
+          imageUrl: { type: ['string', 'null'], format: 'uri' },
+        },
+      },
+      LiveSession: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          courseId: { type: ['string', 'null'], format: 'uuid' },
+          teacherId: { type: 'string', format: 'uuid' },
+          roomName: { type: 'string' },
+          titre: { type: 'string' },
+          description: { type: ['string', 'null'] },
+          scheduledStartAt: { type: ['string', 'null'], format: 'date-time' },
+          scheduledEndAt: { type: ['string', 'null'], format: 'date-time' },
+          maxParticipants: { type: 'integer' },
+          guestAccess: { type: 'string', enum: ['none', 'open', 'waiting'] },
+          status: { type: 'string', enum: ['scheduled', 'live', 'ended', 'cancelled'] },
+          startedAt: { type: ['string', 'null'], format: 'date-time' },
+          endedAt: { type: ['string', 'null'], format: 'date-time' },
+        },
+      },
+      CreateLiveInput: {
+        type: 'object',
+        required: ['titre'],
+        properties: {
+          courseId: { type: 'string', format: 'uuid' },
+          titre: { type: 'string', minLength: 3, maxLength: 150 },
+          description: { type: ['string', 'null'], maxLength: 5000 },
+          scheduledStartAt: { type: ['string', 'null'], format: 'date-time' },
+          scheduledEndAt: { type: ['string', 'null'], format: 'date-time' },
+          maxParticipants: { type: 'integer', minimum: 2, maximum: 100, default: 50 },
+          guestAccess: { type: 'string', enum: ['none', 'open', 'waiting'], default: 'none' },
+        },
+      },
+      UpdateLiveInput: {
+        type: 'object',
+        properties: {
+          titre: { type: 'string', minLength: 3, maxLength: 150 },
+          description: { type: ['string', 'null'], maxLength: 5000 },
+          scheduledStartAt: { type: ['string', 'null'], format: 'date-time' },
+          scheduledEndAt: { type: ['string', 'null'], format: 'date-time' },
+          maxParticipants: { type: 'integer', minimum: 2, maximum: 100 },
+          guestAccess: { type: 'string', enum: ['none', 'open', 'waiting'] },
+        },
+      },
+      ParticipantIdentityInput: {
+        type: 'object',
+        required: ['identity'],
+        properties: { identity: { type: 'string', minLength: 1, maxLength: 150 } },
+      },
     },
   },
   paths: {
@@ -207,14 +297,253 @@ export const openApiDocument = {
         responses: { '200': { description: 'MySQL disponible' }, '500': error('MySQL indisponible') },
       },
     },
+    '/live': {
+      post: {
+        ...secured,
+        tags: ['Live sessions'],
+        operationId: 'createLiveSession',
+        summary: 'Programme un live pour une formation du professeur',
+        requestBody: body('CreateLiveInput'),
+        responses: { '201': { description: 'Session créée' }, '403': error('Formation non détenue') },
+      },
+    },
+    '/live/teacher': {
+      get: {
+        ...secured,
+        tags: ['Live sessions'],
+        operationId: 'listTeacherLiveSessions',
+        summary: 'Liste les sessions du professeur connecté',
+        responses: { '200': { description: 'Sessions LiveKit' } },
+      },
+    },
+    '/live/courses/{courseId}': {
+      get: {
+        ...secured,
+        tags: ['Live sessions'],
+        operationId: 'listCourseLiveSessions',
+        summary: 'Liste les sessions d’une formation du professeur',
+        parameters: [{ name: 'courseId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': { description: 'Historique des sessions' }, '403': error('Formation non détenue') },
+      },
+    },
+    '/live/{sessionId}': {
+      get: {
+        ...secured,
+        tags: ['Live sessions'],
+        operationId: 'getLiveSession',
+        summary: 'Consulte une session du professeur',
+        parameters: [{ name: 'sessionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': { description: 'Session' }, '403': error('Propriétaire requis') },
+      },
+      patch: {
+        ...secured,
+        tags: ['Live sessions'],
+        operationId: 'updateLiveSession',
+        summary: 'Modifie une session programmée',
+        parameters: [{ name: 'sessionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        requestBody: body('UpdateLiveInput'),
+        responses: { '200': { description: 'Session modifiée' }, '409': error('Session non modifiable') },
+      },
+    },
+    '/live/{sessionId}/start': {
+      post: {
+        ...secured,
+        tags: ['Live sessions'],
+        operationId: 'startLiveSession',
+        summary: 'Démarre la room LiveKit et délivre le token professeur',
+        parameters: [{ name: 'sessionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': { description: 'Session démarrée et token serveur' }, '503': error('LiveKit non configuré') },
+      },
+    },
+    '/live/{sessionId}/cancel': {
+      post: {
+        ...secured,
+        tags: ['Live sessions'],
+        operationId: 'cancelLiveSession',
+        summary: 'Annule une session programmée',
+        parameters: [{ name: 'sessionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': { description: 'Session annulée' }, '409': error('Transition impossible') },
+      },
+    },
+    '/live/{sessionId}/join': {
+      post: {
+        ...secured,
+        tags: ['Live sessions'],
+        operationId: 'joinLiveSession',
+        summary: 'Délivre un token au professeur ou à un apprenant inscrit',
+        parameters: [{ name: 'sessionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': { description: 'Token LiveKit' }, '403': error('Accès non autorisé'), '409': error('Session inactive') },
+      },
+    },
+    '/live/{sessionId}/end': {
+      post: {
+        ...secured,
+        tags: ['Live sessions'],
+        operationId: 'endLiveSession',
+        summary: 'Termine une session live et ferme sa room',
+        parameters: [{ name: 'sessionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': { description: 'Session terminée' }, '409': error('Session inactive') },
+      },
+    },
+    '/live/{sessionId}/guest-link/regenerate': {
+      post: {
+        ...secured,
+        tags: ['Live sessions'],
+        operationId: 'regenerateLiveGuestLink',
+        summary: 'Révoque l’ancien lien et en génère un nouveau',
+        parameters: [{ name: 'sessionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': { description: 'Nouveau lien à transmettre au frontend' } },
+      },
+    },
+    '/live/{sessionId}/guest-link/revoke': {
+      post: {
+        ...secured,
+        tags: ['Live sessions'],
+        operationId: 'revokeLiveGuestLink',
+        summary: 'Révoque l’accès invité',
+        parameters: [{ name: 'sessionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': { description: 'Lien révoqué' } },
+      },
+    },
+    '/live/{sessionId}/participants': {
+      get: {
+        ...secured,
+        tags: ['Live sessions'],
+        operationId: 'listLiveParticipants',
+        summary: 'Liste les participants actuellement connectés',
+        parameters: [{ name: 'sessionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': { description: 'Participants LiveKit' } },
+      },
+      delete: {
+        ...secured,
+        tags: ['Live sessions'],
+        operationId: 'removeLiveParticipant',
+        summary: 'Déconnecte un participant de la room',
+        parameters: [{ name: 'sessionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        requestBody: body('ParticipantIdentityInput'),
+        responses: { '200': { description: 'Participant déconnecté' }, '409': error('Session inactive') },
+      },
+    },
+    '/live/{sessionId}/guests': {
+      get: {
+        ...secured,
+        tags: ['Live sessions'],
+        operationId: 'listLiveGuestRequests',
+        summary: 'Liste les invités et demandes d’accès',
+        parameters: [{ name: 'sessionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': { description: 'Invités de la session' } },
+      },
+    },
+    '/live/{sessionId}/attendance': {
+      get: {
+        ...secured,
+        tags: ['Live sessions'],
+        operationId: 'getLiveAttendance',
+        summary: 'Consulte l’historique de présence',
+        parameters: [{ name: 'sessionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': { description: 'Présences' } },
+      },
+    },
+    '/live/guests/{guestId}/accept': {
+      post: {
+        ...secured,
+        tags: ['Live sessions'],
+        operationId: 'acceptLiveGuest',
+        summary: 'Accepte une demande en salle d’attente',
+        parameters: [{ name: 'guestId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': { description: 'Invité accepté' }, '409': error('Demande déjà traitée ou live terminé') },
+      },
+    },
+    '/live/guests/{guestId}/reject': {
+      post: {
+        ...secured,
+        tags: ['Live sessions'],
+        operationId: 'rejectLiveGuest',
+        summary: 'Refuse une demande en salle d’attente',
+        parameters: [{ name: 'guestId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': { description: 'Invité refusé' }, '409': error('Demande déjà traitée ou live terminé') },
+      },
+    },
+    '/live/guest/{token}/join': {
+      post: {
+        tags: ['Live sessions'],
+        operationId: 'joinLiveAsGuest',
+        summary: 'Rejoint directement un live avec un lien public',
+        parameters: [{ name: 'token', in: 'path', required: true, schema: { type: 'string', minLength: 64, maxLength: 64 } }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { type: 'object', required: ['name', 'email'], properties: { name: { type: 'string' }, email: { type: 'string', format: 'email' } } } } },
+        },
+        responses: { '200': { description: 'Token LiveKit invité' }, '403': error('Lien non direct') },
+      },
+    },
+    '/live/guest/{token}/request': {
+      post: {
+        tags: ['Live sessions'],
+        operationId: 'requestLiveGuestAccess',
+        summary: 'Demande l’accès via une salle d’attente',
+        parameters: [{ name: 'token', in: 'path', required: true, schema: { type: 'string', minLength: 64, maxLength: 64 } }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { type: 'object', required: ['name', 'email'], properties: { name: { type: 'string' }, email: { type: 'string', format: 'email' } } } } },
+        },
+        responses: { '201': { description: 'Demande en attente, sans token LiveKit' }, '403': error('Salle d’attente non activée') },
+      },
+    },
+    '/courses/public': {
+      get: {
+        tags: ['Courses'],
+        operationId: 'publicCourses',
+        summary: 'Liste le catalogue publié et exploitable',
+        parameters: [
+          { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
+          { name: 'per_page', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 10 } },
+          { name: 'search', in: 'query', schema: { type: 'string', minLength: 1, maxLength: 120 } },
+          { name: 'sort', in: 'query', schema: { type: 'string', enum: ['newest', 'oldest', 'title_asc', 'title_desc'], default: 'newest' } },
+        ],
+        responses: { '200': { description: 'Catalogue paginé avec métadonnées' } },
+      },
+    },
+    '/courses/public/{id}': {
+      get: {
+        tags: ['Courses'],
+        operationId: 'publicCourse',
+        summary: 'Consulte une formation publiée et exploitable',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': { description: 'Formation avec modules et leçons' }, '404': error('Formation introuvable') },
+      },
+    },
+    '/courses': {
+      get: {
+        ...secured,
+        tags: ['Courses'],
+        operationId: 'courses',
+        summary: 'Liste les formations accessibles selon le rôle',
+        parameters: [
+          { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
+          { name: 'per_page', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 10 } },
+          { name: 'search', in: 'query', schema: { type: 'string', minLength: 1, maxLength: 120 } },
+          { name: 'sort', in: 'query', schema: { type: 'string', enum: ['newest', 'oldest', 'title_asc', 'title_desc'] } },
+        ],
+        responses: { '200': { description: 'Liste paginée' }, '401': error('Non authentifié') },
+      },
+      post: {
+        ...secured,
+        tags: ['Courses'],
+        operationId: 'createCourse',
+        summary: 'Crée une formation brouillon',
+        requestBody: body('CreateCourseInput'),
+        responses: { '201': { description: 'Formation créée' }, '403': error('Rôle insuffisant') },
+      },
+    },
     '/auth/register': {
       post: {
         tags: ['Authentication'],
         operationId: 'register',
-        summary: 'Crée un compte apprenant et envoie un lien de vérification',
+        summary: 'Crée un compte apprenant sans vérification email obligatoire',
         requestBody: body('RegisterInput'),
         responses: {
-          '201': { description: 'Compte créé ; aucune session avant vérification' },
+          '201': { description: 'Compte créé ; l’utilisateur peut se connecter immédiatement' },
           '400': error('Données invalides'),
           '409': error('Email déjà utilisé'),
           '429': error('Trop de tentatives'),
@@ -463,15 +792,6 @@ export const openApiDocument = {
         operationId: 'demoAuthenticated',
         summary: 'Démontre authenticate',
         responses: { '200': { description: 'Autorisé' }, '401': error('Non authentifié') },
-      },
-    },
-    '/demo/verified': {
-      get: {
-        ...secured,
-        tags: ['Authorization demos'],
-        operationId: 'demoVerified',
-        summary: 'Démontre requireVerifiedEmail',
-        responses: { '200': { description: 'Autorisé' }, '403': error('Email non vérifié') },
       },
     },
     '/demo/admin': {
