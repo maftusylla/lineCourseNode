@@ -67,6 +67,13 @@ liveRouter.get(
 )
 
 liveRouter.get(
+  '/courses/:courseId/learner',
+  authorize('learner'),
+  validateParams(courseIdSchema),
+  asyncHandler(LiveController.learnerCourseSessions),
+)
+
+liveRouter.get(
   '/:sessionId',
   authorize('teacher'),
   validateParams(liveSessionIdSchema),

@@ -33,6 +33,16 @@ export const LiveController = {
     return sendSuccess(response, result)
   },
 
+  async learnerCourseSessions(request: Request, response: Response) {
+    const params = request.validated?.params as { courseId: string }
+    const result = await service.listLearnerCourseSessions(
+      request.auth!.userId,
+      params.courseId,
+    )
+
+    return sendSuccess(response, result)
+  },
+
   async show(request: Request, response: Response) {
     const params = request.validated?.params as { sessionId: string }
 

@@ -74,6 +74,23 @@ export class LiveRepository {
     })
   }
 
+  findLearnerSessionsByCourse(courseId: string) {
+    return LiveSession.findAll({
+      where: { courseId },
+      attributes: [
+        'id',
+        'titre',
+        'description',
+        'scheduledStartAt',
+        'scheduledEndAt',
+        'status',
+        'startedAt',
+        'endedAt',
+      ],
+      order: [['createdAt', 'DESC']],
+    })
+  }
+
   updateSession(
     session: LiveSession,
     data: Partial<{
@@ -158,5 +175,12 @@ export class LiveRepository {
 
   updatePresenceLeft(presence: LivePresence, leftAt: Date) {
     return presence.update({ leftAt })
+  }
+
+  closeOpenPresences(liveSessionId: string, leftAt: Date) {
+    return LivePresence.update(
+      { leftAt },
+      { where: { liveSessionId, leftAt: null } },
+    )
   }
 }

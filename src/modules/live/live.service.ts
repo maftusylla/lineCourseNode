@@ -1,7 +1,10 @@
 
 import { randomUUID } from 'node:crypto'
+import { ServerError } from 'livekit-server-sdk'
 import { env } from '../../config/env.js'
+import { logger } from '../../config/logger.js'
 import {
+  AppError,
   BadRequestError,
   ConflictError,
   ForbiddenError,
@@ -183,6 +186,18 @@ export class LiveService {
     }
 
     return this.repository.findSessionsByCourse(courseId)
+  }
+
+  async listLearnerCourseSessions(userId: string, courseId: string) {
+    const enrollment = await this.repository.findEnrollment(userId, courseId)
+
+    if (!enrollment) {
+      throw new ForbiddenError(
+        'Vous devez être inscrit à cette formation pour consulter ses lives.',
+      )
+    }
+
+    return this.repository.findLearnerSessionsByCourse(courseId)
   }
 
   async getSessionForTeacher(teacherId: string, sessionId: string) {
@@ -619,7 +634,22 @@ export class LiveService {
       throw new ConflictError('Ce live n’est pas en cours.')
     }
 
-    return getLiveKitRoomService().listParticipants(session.roomName)
+    try {
+      return await getLiveKitRoomService().listParticipants(session.roomName)
+    } catch (error) {
+      logger.warn(
+        { error, sessionId: session.id, roomName: session.roomName },
+        'Impossible de récupérer les participants LiveKit.',
+      )
+
+      if (error instanceof AppError) throw error
+
+      throw new AppError(
+        503,
+        'LIVEKIT_PARTICIPANTS_UNAVAILABLE',
+        'Les participants sont momentanément indisponibles. Réessayez dans quelques instants.',
+      )
+    }
   }
 
   async removeParticipant(
@@ -644,11 +674,38 @@ export class LiveService {
   async endSession(teacherId: string, sessionId: string) {
     const session = await this.assertTeacherOwner(teacherId, sessionId)
 
+    if (session.status === 'ended') {
+      await this.repository.closeOpenPresences(session.id, new Date())
+      return {
+        message: 'Le live a déjà été terminé.',
+        session: safeSession(session),
+      }
+    }
+
     if (session.status !== 'live') {
       throw new ConflictError('Ce live n’est pas en cours.')
     }
 
-    await getLiveKitRoomService().deleteRoom(session.roomName)
+    try {
+      await getLiveKitRoomService().deleteRoom(session.roomName)
+    } catch (error) {
+      if (!(error instanceof ServerError) || error.status !== 404) {
+        logger.error(
+          { error, sessionId: session.id, roomName: session.roomName },
+          'Impossible de fermer la salle LiveKit.',
+        )
+
+        if (error instanceof AppError) throw error
+
+        throw new AppError(
+          503,
+          'LIVEKIT_ROOM_CLOSE_FAILED',
+          'Impossible de fermer la salle LiveKit pour le moment. Le live reste actif; réessayez.',
+        )
+      }
+    }
+
+    await this.repository.closeOpenPresences(session.id, new Date())
 
     await this.repository.updateSession(session, {
       status: 'ended',

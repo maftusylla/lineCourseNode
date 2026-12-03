@@ -326,6 +326,16 @@ export const openApiDocument = {
         responses: { '200': { description: 'Historique des sessions' }, '403': error('Formation non détenue') },
       },
     },
+    '/live/courses/{courseId}/learner': {
+      get: {
+        ...secured,
+        tags: ['Live sessions'],
+        operationId: 'listLearnerCourseLiveSessions',
+        summary: 'Liste les sessions d’une formation suivie par l’apprenant',
+        parameters: [{ name: 'courseId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': { description: 'Sessions de la formation inscrite' }, '403': error('Inscription à la formation requise') },
+      },
+    },
     '/live/{sessionId}': {
       get: {
         ...secured,
